@@ -662,6 +662,11 @@ export default function Simcard() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(20); // Reduced page size for better performance
   
+  // Search state
+  const [isSearching, setIsSearching] = useState(false);
+  const [allSimCards, setAllSimCards] = useState([]);
+  const [searchTimeout, setSearchTimeout] = useState(null);
+  
   // React Query hooks for data management
   const { data: simCardsData, isLoading, error, refetch } = useSimCards(currentPage, pageSize);
   const simCards = simCardsData?.data || [];
@@ -673,13 +678,35 @@ export default function Simcard() {
   const updateSimCard = useUpdateSimCard();
   const deleteSimCard = useDeleteSimCard();
 
+  // Function to fetch all SIM cards for global search
+  const fetchAllSimCards = useCallback(async () => {
+    try {
+      setIsSearching(true);
+      const { data, error } = await supabase
+        .from('sim_cards')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (error) throw error;
+      setAllSimCards(data || []);
+    } catch (error) {
+      console.error('Error fetching all SIM cards for search:', error);
+      setAllSimCards([]);
+    } finally {
+      setIsSearching(false);
+    }
+  }, []);
+
 
 
 
 
   // Memoized filtered data to prevent unnecessary recalculations
   const filteredSimCards = useMemo(() => {
-    return simCards.filter(simCard => {
+    // Use all SIM cards for search, current page for normal browsing
+    const dataToFilter = searchTerm ? allSimCards : simCards;
+    
+    return dataToFilter.filter(simCard => {
       const matchesSearch = simCard.sim_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            simCard.package_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            (simCard.current_user && simCard.current_user.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -689,7 +716,33 @@ export default function Simcard() {
       
       return matchesSearch && matchesStatus && matchesDepartment && matchesPackageType;
     });
-  }, [simCards, searchTerm, statusFilter, departmentFilter, packageTypeFilter]);
+  }, [simCards, allSimCards, searchTerm, statusFilter, departmentFilter, packageTypeFilter]);
+
+  // Effect to fetch all SIM cards when searching with debouncing
+  useEffect(() => {
+    // Clear existing timeout
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    if (searchTerm && searchTerm.length >= 2) {
+      // Debounce search by 500ms
+      const timeout = setTimeout(() => {
+        fetchAllSimCards();
+      }, 500);
+      setSearchTimeout(timeout);
+    } else {
+      // Clear all SIM cards when not searching
+      setAllSimCards([]);
+    }
+
+    // Cleanup timeout on unmount
+    return () => {
+      if (searchTimeout) {
+        clearTimeout(searchTimeout);
+      }
+    };
+  }, [searchTerm, fetchAllSimCards]);
 
   // Memoized handlers to prevent unnecessary re-renders
   const handleAddSimCard = useCallback(() => {
@@ -1004,12 +1057,18 @@ export default function Simcard() {
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               <div className="relative group">
-                <Search className={`absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 transition-colors duration-300 ${
-                  isDark ? 'text-slate-400 group-focus-within:text-blue-400' : 'text-gray-400 group-focus-within:text-blue-500'
-                }`} />
+                {isSearching ? (
+                  <Loader2 className={`absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 animate-spin transition-colors duration-300 ${
+                    isDark ? 'text-blue-400' : 'text-blue-500'
+                  }`} />
+                ) : (
+                  <Search className={`absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 transition-colors duration-300 ${
+                    isDark ? 'text-slate-400 group-focus-within:text-blue-400' : 'text-gray-400 group-focus-within:text-blue-500'
+                  }`} />
+                )}
                 <input
                   type="text"
-                  placeholder="Search SIM cards..."
+                  placeholder={searchTerm ? "Searching all SIM cards..." : "Search SIM cards by number, name, or assigned user..."}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className={`pl-12 pr-4 py-3 border rounded-xl focus:ring-2 focus:border-transparent w-full transition-all duration-300 ${
@@ -1018,6 +1077,16 @@ export default function Simcard() {
                       : 'border-gray-300 bg-white text-gray-900 placeholder-gray-500 focus:ring-blue-500 hover:border-gray-400'
                   }`}
                 />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm("")}
+                    className={`absolute right-3 top-1/2 transform -translate-y-1/2 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors duration-200 ${
+                      isDark ? 'text-slate-400 hover:text-slate-200' : 'text-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
               
               <select
@@ -1391,8 +1460,29 @@ export default function Simcard() {
             </div>
           )}
 
-          {/* Pagination Controls */}
-          {!isLoading && !error && totalPages > 1 && (
+          {/* Search Results Info */}
+          {searchTerm && !isLoading && !error && (
+            <div className="flex items-center justify-between mt-8 px-6 py-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-700/50">
+              <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300">
+                <Search className="w-4 h-4" />
+                <span>
+                  {isSearching 
+                    ? "Searching all SIM cards..." 
+                    : `Found ${filteredSimCards.length} SIM card${filteredSimCards.length !== 1 ? 's' : ''} matching "${searchTerm}"`
+                  }
+                </span>
+              </div>
+              <button
+                onClick={() => setSearchTerm("")}
+                className="px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200 transition-colors duration-200"
+              >
+                Clear Search
+              </button>
+            </div>
+          )}
+
+          {/* Pagination Controls - Hidden when searching */}
+          {!isLoading && !error && totalPages > 1 && !searchTerm && (
             <div className="flex items-center justify-between mt-8 px-6 py-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700">
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
                 <span>Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalCount)} of {totalCount} SIM cards</span>
