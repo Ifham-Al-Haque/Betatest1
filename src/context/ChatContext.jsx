@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import chatService from '../services/chatService';
 
@@ -28,36 +28,71 @@ export const ChatProvider = ({ children }) => {
   // Memoize user ID to prevent unnecessary re-renders
   const userId = useMemo(() => user?.id, [user?.id]);
 
-  // Load conversations
-  const loadConversations = useCallback(async () => {
+  // Throttling refs to prevent excessive API calls
+  const lastConversationLoad = useRef(0);
+  const lastOnlineUsersLoad = useRef(0);
+  const lastStatusUpdate = useRef(0);
+  const errorCount = useRef(0);
+  const maxRetries = useRef(3);
+  const THROTTLE_DELAY = 5000; // Increased to 5 seconds between calls
+
+  // Load conversations with throttling
+  const loadConversations = useCallback(async (force = false) => {
     if (!user) return;
+    
+    // Stop retrying if we've exceeded max retries
+    if (errorCount.current >= maxRetries.current) {
+      console.warn('Max retry attempts reached for conversations. Stopping retries.');
+      return;
+    }
+    
+    const now = Date.now();
+    if (!force && now - lastConversationLoad.current < THROTTLE_DELAY) {
+      console.log('Throttling conversation load request');
+      return;
+    }
+    
+    lastConversationLoad.current = now;
     
     try {
       setLoading(true);
       const data = await chatService.getConversations();
       setConversations(data);
       
+      // Reset error count on success
+      errorCount.current = 0;
+      
       // Calculate total unread count
       const totalUnread = data.reduce((sum, conv) => sum + (conv.unread_count || 0), 0);
       setUnreadCount(totalUnread);
     } catch (error) {
       console.error('Failed to load conversations:', error);
+      errorCount.current++;
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user?.id]);
 
-  // Load online users
-  const loadOnlineUsers = useCallback(async () => {
+  // Load online users with throttling
+  const loadOnlineUsers = useCallback(async (force = false) => {
     if (!user) return;
+    
+    const now = Date.now();
+    if (!force && now - lastOnlineUsersLoad.current < THROTTLE_DELAY) {
+      console.log('Throttling online users load request');
+      return;
+    }
+    
+    lastOnlineUsersLoad.current = now;
     
     try {
       const data = await chatService.getOnlineUsers();
       setOnlineUsers(data);
     } catch (error) {
       console.error('Failed to load online users:', error);
+      // Don't increment error count for online users as it's not critical
     }
-  }, [user]);
+  }, [user?.id]);
 
   // Setup real-time subscriptions
   const setupSubscriptions = useCallback(async () => {
@@ -76,25 +111,39 @@ export const ChatProvider = ({ children }) => {
       const statusSub = chatService.subscribeToUserStatus(() => {
         loadOnlineUsers();
       });
-      subs.push(statusSub);
+      if (statusSub) subs.push(statusSub);
 
       setSubscriptions(subs);
     } catch (error) {
       console.error('Error setting up subscriptions:', error);
+      // Don't retry immediately to prevent infinite loops
+      return;
     }
-  }, [user, loadConversations, loadOnlineUsers]);
+  }, [user?.id, loadConversations, loadOnlineUsers]);
 
   // Cleanup subscriptions
   const cleanupSubscriptions = useCallback(() => {
     subscriptions.forEach(sub => {
-      chatService.unsubscribe(sub);
+      if (sub && typeof sub.unsubscribe === 'function') {
+        sub.unsubscribe();
+      } else {
+        chatService.unsubscribe(sub);
+      }
     });
     setSubscriptions([]);
   }, [subscriptions]);
 
-  // Update user online status
-  const updateUserStatus = useCallback(async (isOnline, statusMessage = null) => {
+  // Update user online status with throttling
+  const updateUserStatus = useCallback(async (isOnline, statusMessage = null, force = false) => {
     if (!user) return;
+    
+    const now = Date.now();
+    if (!force && now - lastStatusUpdate.current < THROTTLE_DELAY) {
+      console.log('Throttling user status update request');
+      return;
+    }
+    
+    lastStatusUpdate.current = now;
     
     try {
       const result = await chatService.updateUserStatus(isOnline, statusMessage);
@@ -103,8 +152,9 @@ export const ChatProvider = ({ children }) => {
       }
     } catch (error) {
       console.warn('Failed to update user status:', error.message);
+      // Don't retry user status updates to prevent infinite loops
     }
-  }, [user]);
+  }, [user?.id]);
 
   // Mark conversation as read
   const markConversationAsRead = useCallback(async (conversationId) => {
@@ -162,17 +212,19 @@ export const ChatProvider = ({ children }) => {
     }));
   }, []);
 
-  // Initialize chat system
+  // Initialize chat system - DISABLED to prevent infinite loops
   useEffect(() => {
     if (user) {
-      loadConversations();
-      loadOnlineUsers();
-      setupSubscriptions();
-      updateUserStatus(true);
+      // Temporarily disable chat functionality to prevent infinite loops
+      console.log('Chat functionality temporarily disabled to prevent resource exhaustion');
+      
+      // Only load conversations once, no subscriptions
+      loadConversations(true);
       
       // Set up page visibility change listener for online/offline status
       const handleVisibilityChange = () => {
-        updateUserStatus(!document.hidden);
+        // Disabled to prevent infinite loops
+        // updateUserStatus(!document.hidden);
       };
       
       document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -180,10 +232,11 @@ export const ChatProvider = ({ children }) => {
       return () => {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         cleanupSubscriptions();
-        updateUserStatus(false);
+        // Disabled to prevent infinite loops
+        // updateUserStatus(false, null, true);
       };
     }
-  }, [user?.id, cleanupSubscriptions, loadConversations, loadOnlineUsers, setupSubscriptions, updateUserStatus, user]);
+  }, [user?.id, cleanupSubscriptions, loadConversations]);
 
   // Cleanup on unmount
   useEffect(() => {

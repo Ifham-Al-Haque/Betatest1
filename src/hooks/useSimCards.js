@@ -1,43 +1,59 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../supabaseClient';
 
-// Fetch all SIM cards
-export const useSimCards = () => {
+// Fetch all SIM cards with pagination support
+export const useSimCards = (page = 1, limit = 50) => {
   return useQuery({
-    queryKey: ['simCards'],
+    queryKey: ['simCards', page, limit],
     queryFn: async () => {
       try {
-        console.log('📱 Fetching SIM cards...');
+        console.log(`📱 Fetching SIM cards page ${page}...`);
         
-        const { data, error } = await supabase
+        const from = (page - 1) * limit;
+        const to = from + limit - 1;
+        
+        const { data, error, count } = await supabase
           .from('sim_cards')
-          .select('*')
+          .select('*', { count: 'exact' })
           .order('created_at', { ascending: false })
-          .limit(500);
+          .range(from, to);
 
         if (error) {
           console.error('❌ Error fetching SIM cards:', error);
           throw error;
         }
 
-        console.log(`✅ Loaded ${data?.length || 0} SIM cards`);
-        return data || [];
+        console.log(`✅ Loaded ${data?.length || 0} SIM cards (page ${page})`);
+        return {
+          data: data || [],
+          totalCount: count || 0,
+          page,
+          totalPages: Math.ceil((count || 0) / limit)
+        };
       } catch (error) {
         console.error('❌ Error in useSimCards:', error);
-        return [];
+        return {
+          data: [],
+          totalCount: 0,
+          page: 1,
+          totalPages: 0
+        };
       }
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    cacheTime: 10 * 60 * 1000, // 10 minutes
+    staleTime: 10 * 60 * 1000, // 10 minutes - increased for better caching
+    cacheTime: 30 * 60 * 1000, // 30 minutes - increased for better caching
     retry: (failureCount, error) => {
       if (error?.status >= 400 && error?.status < 500) {
         return false; // Don't retry on client errors
       }
-      return failureCount < 2;
+      return failureCount < 1; // Reduced retry attempts
     },
     refetchOnWindowFocus: false,
-    refetchOnMount: true,
+    refetchOnMount: false, // Changed to false to prevent unnecessary refetches
     refetchOnReconnect: true,
+    // Add background refetch for better UX
+    refetchInterval: 5 * 60 * 1000, // Refetch every 5 minutes in background
+    refetchIntervalInBackground: false, // Don't refetch when tab is not active
   });
 };
 

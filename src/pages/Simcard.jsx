@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, Edit, Trash, Search, Filter, Phone, User, Building,
@@ -12,6 +12,8 @@ import { useTheme } from "../context/ThemeContext";
 import { DEPARTMENTS, getDepartmentLabel, getDepartmentColor } from "../config/departments";
 import DepartmentManager from "../components/DepartmentManager";
 import ExportModal from "../components/ExportModal";
+import SimCardSkeleton from "../components/SimCardSkeleton";
+import PerformanceMonitor from "../components/PerformanceMonitor";
 import { supabase } from "../supabaseClient";
 import { useQueryClient } from '@tanstack/react-query';
 import { exportFilteredData } from "../utils/exportUtils";
@@ -428,9 +430,10 @@ const SimCardForm = ({ simCard, onClose, onSubmit, isLoading }) => {
   );
 };
 
-// Enhanced SIM Card Component
-const SimCard = ({ simCard, onEdit, onDelete, isDark, canEdit, canDelete }) => {
-  const getStatusColor = (status) => {
+// Enhanced SIM Card Component with performance optimizations
+const SimCard = React.memo(({ simCard, onEdit, onDelete, isDark, canEdit, canDelete }) => {
+  // Memoize color functions to prevent recreation on every render
+  const getStatusColor = useCallback((status) => {
     switch (status) {
       case 'Active': return 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200 border-green-200 dark:border-green-700/50';
       case 'Inactive': return 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200 border-red-200 dark:border-red-700/50';
@@ -439,25 +442,38 @@ const SimCard = ({ simCard, onEdit, onDelete, isDark, canEdit, canDelete }) => {
       case 'Expired': return 'bg-gray-100 text-gray-800 dark:bg-gray-700/50 dark:text-gray-200 border-gray-200 dark:border-gray-600/50';
       default: return 'bg-gray-100 text-gray-800 dark:bg-gray-700/50 dark:text-gray-200 border-gray-200 dark:border-gray-600/50';
     }
-  };
+  }, []);
 
-  const getPackageTypeColor = (type) => {
+  const getPackageTypeColor = useCallback((type) => {
     switch (type) {
       case 'Custom': return 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200 border-purple-200 dark:border-purple-700/50';
       case 'Corporate': return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200 border-indigo-200 dark:border-indigo-700/50';
       case 'Premium': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200 border-yellow-200 dark:border-yellow-700/50';
       default: return 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200 border-blue-200 dark:border-blue-700/50';
     }
-  };
+  }, []);
+
+  // Memoize computed values
+  const statusColor = useMemo(() => getStatusColor(simCard.status), [simCard.status, getStatusColor]);
+  const packageTypeColor = useMemo(() => getPackageTypeColor(simCard.package_type), [simCard.package_type, getPackageTypeColor]);
 
   return (
     <motion.div
-      whileHover={{ y: -4, scale: 1.02 }}
-      className={`rounded-2xl shadow-lg hover:shadow-2xl border p-6 transition-all duration-300 group cursor-pointer ${
+      whileHover={{ 
+        y: -2, // Reduced movement for better performance
+        scale: 1.01 // Reduced scale for better performance
+      }}
+      transition={{ 
+        duration: 0.2, // Faster transition
+        ease: "easeOut"
+      }}
+      className={`rounded-2xl shadow-lg hover:shadow-2xl border p-6 transition-all duration-200 group cursor-pointer ${
         isDark 
           ? 'bg-slate-800/80 border-slate-700/50' 
           : 'bg-white border-gray-200/50'
       }`}
+      // Performance optimizations
+      style={{ willChange: 'transform' }}
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-6">
@@ -510,10 +526,10 @@ const SimCard = ({ simCard, onEdit, onDelete, isDark, canEdit, canDelete }) => {
 
       {/* Status and Package Type */}
       <div className="flex items-center gap-3 mb-6">
-        <span className={`px-3 py-1.5 text-xs font-bold rounded-full border ${getStatusColor(simCard.status)}`}>
+        <span className={`px-3 py-1.5 text-xs font-bold rounded-full border ${statusColor}`}>
           {simCard.status}
         </span>
-        <span className={`px-3 py-1.5 text-xs font-bold rounded-full border ${getPackageTypeColor(simCard.package_type)}`}>
+        <span className={`px-3 py-1.5 text-xs font-bold rounded-full border ${packageTypeColor}`}>
           {simCard.package_type}
         </span>
       </div>
@@ -624,7 +640,7 @@ const SimCard = ({ simCard, onEdit, onDelete, isDark, canEdit, canDelete }) => {
       </div>
     </motion.div>
   );
-};
+});
 
 export default function Simcard() {
   const { user, userProfile } = useAuth();
@@ -642,8 +658,16 @@ export default function Simcard() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
   
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize] = useState(20); // Reduced page size for better performance
+  
   // React Query hooks for data management
-  const { data: simCards = [], isLoading, error, refetch } = useSimCards();
+  const { data: simCardsData, isLoading, error, refetch } = useSimCards(currentPage, pageSize);
+  const simCards = simCardsData?.data || [];
+  const totalCount = simCardsData?.totalCount || 0;
+  const totalPages = simCardsData?.totalPages || 0;
+  
   const { data: stats } = useSimCardStats();
   const createSimCard = useCreateSimCard();
   const updateSimCard = useUpdateSimCard();
@@ -653,37 +677,39 @@ export default function Simcard() {
 
 
 
-  // Filtered data
-  const filteredSimCards = simCards.filter(simCard => {
-    const matchesSearch = simCard.sim_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         simCard.package_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (simCard.current_user && simCard.current_user.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesStatus = !statusFilter || simCard.status === statusFilter;
-    const matchesDepartment = !departmentFilter || simCard.department === departmentFilter;
-    const matchesPackageType = !packageTypeFilter || simCard.package_type === packageTypeFilter;
-    
-    return matchesSearch && matchesStatus && matchesDepartment && matchesPackageType;
-  });
+  // Memoized filtered data to prevent unnecessary recalculations
+  const filteredSimCards = useMemo(() => {
+    return simCards.filter(simCard => {
+      const matchesSearch = simCard.sim_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           simCard.package_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           (simCard.current_user && simCard.current_user.toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchesStatus = !statusFilter || simCard.status === statusFilter;
+      const matchesDepartment = !departmentFilter || simCard.department === departmentFilter;
+      const matchesPackageType = !packageTypeFilter || simCard.package_type === packageTypeFilter;
+      
+      return matchesSearch && matchesStatus && matchesDepartment && matchesPackageType;
+    });
+  }, [simCards, searchTerm, statusFilter, departmentFilter, packageTypeFilter]);
 
-  // Handlers
-  const handleAddSimCard = () => {
+  // Memoized handlers to prevent unnecessary re-renders
+  const handleAddSimCard = useCallback(() => {
     setEditingSimCard(null);
     setShowForm(true);
-  };
+  }, []);
 
-  const handleEditSimCard = (simCard) => {
+  const handleEditSimCard = useCallback((simCard) => {
     setEditingSimCard(simCard);
     setShowForm(true);
-  };
+  }, []);
 
-  const handleDeleteSimCard = (simCardId) => {
+  const handleDeleteSimCard = useCallback((simCardId) => {
     const confirmDelete = window.confirm("Are you sure you want to delete this SIM card?");
     if (confirmDelete) {
       deleteSimCard.mutate(simCardId);
     }
-  };
+  }, [deleteSimCard]);
 
-  const handleSubmitSimCard = (formData) => {
+  const handleSubmitSimCard = useCallback((formData) => {
     const simCardData = {
       ...formData,
       user_id: user?.id,
@@ -715,12 +741,12 @@ export default function Simcard() {
         }
       });
     }
-  };
+  }, [editingSimCard, user?.id, updateSimCard, createSimCard]);
 
-  const handleCloseForm = () => {
+  const handleCloseForm = useCallback(() => {
     setShowForm(false);
     setEditingSimCard(null);
-  };
+  }, []);
 
   // Role-based permission functions
   const canViewSimCard = useCallback(() => {
@@ -743,13 +769,13 @@ export default function Simcard() {
     return userRole === 'admin';
   }, [user?.user_metadata?.role, userProfile?.role]);
 
-  // Export handlers
-  const handleExportComplete = (exportInfo) => {
+  // Memoized export handlers
+  const handleExportComplete = useCallback((exportInfo) => {
     console.log('Export completed:', exportInfo);
     // You can add toast notification here if needed
-  };
+  }, []);
 
-  const handleQuickExport = (format) => {
+  const handleQuickExport = useCallback((format) => {
     const filters = {
       searchTerm,
       statusFilter,
@@ -757,7 +783,7 @@ export default function Simcard() {
       packageTypeFilter
     };
     exportFilteredData(simCards, filters, format);
-  };
+  }, [simCards, searchTerm, statusFilter, departmentFilter, packageTypeFilter]);
 
   return (
     <div className={`min-h-screen transition-all duration-500 ${
@@ -1175,16 +1201,12 @@ export default function Simcard() {
             </div>
           )}
 
-          {/* Loading State */}
+          {/* Loading State with Skeleton */}
           {isLoading && (
-            <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border border-gray-200/50 dark:border-gray-700/50">
-              <div className="flex items-center justify-center py-16">
-                <div className="text-center">
-                  <Loader2 className="w-12 h-12 text-blue-600 dark:text-blue-400 mx-auto mb-4 animate-spin" />
-                  <p className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading SIM cards...</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-500">Please wait while we fetch your data</p>
-                </div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: pageSize }, (_, index) => (
+                <SimCardSkeleton key={index} isDark={isDark} />
+              ))}
             </div>
           )}
 
@@ -1336,14 +1358,22 @@ export default function Simcard() {
                 </motion.div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  <AnimatePresence>
+                  <AnimatePresence mode="popLayout">
                     {filteredSimCards.map((simCard, index) => (
                       <motion.div
                         key={simCard.id}
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: index * 0.1 }}
+                        exit={{ opacity: 0, y: -20 }}
+                        transition={{ 
+                          duration: 0.3, 
+                          delay: Math.min(index * 0.05, 0.5), // Reduced delay for better performance
+                          ease: "easeOut"
+                        }}
                         layout
+                        // Performance optimizations
+                        layoutId={`sim-card-${simCard.id}`}
+                        style={{ willChange: 'transform, opacity' }}
                       >
                         <SimCard
                           simCard={simCard}
@@ -1358,6 +1388,60 @@ export default function Simcard() {
                   </AnimatePresence>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Pagination Controls */}
+          {!isLoading && !error && totalPages > 1 && (
+            <div className="flex items-center justify-between mt-8 px-6 py-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700">
+              <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                <span>Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalCount)} of {totalCount} SIM cards</span>
+              </div>
+              
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  disabled={currentPage === 1}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                    currentPage === 1
+                      ? 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-gray-600 cursor-not-allowed'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md'
+                  }`}
+                >
+                  Previous
+                </button>
+                
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                    const pageNum = i + 1;
+                    return (
+                      <button
+                        key={pageNum}
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={`px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                          currentPage === pageNum
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+                </div>
+                
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  disabled={currentPage === totalPages}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                    currentPage === totalPages
+                      ? 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-gray-600 cursor-not-allowed'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md'
+                  }`}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
 
@@ -1398,6 +1482,9 @@ export default function Simcard() {
           onExportComplete={handleExportComplete}
         />
       </div>
+      
+      {/* Performance Monitor - Enable in development */}
+      <PerformanceMonitor enabled={process.env.NODE_ENV === 'development'} />
     </div>
   );
 } 

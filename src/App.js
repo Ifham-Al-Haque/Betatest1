@@ -13,22 +13,25 @@ import LoadingSpinner from './components/LoadingSpinner';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import SmartHomeRoute from './components/SmartHomeRoute';
+import PerformanceMonitor from './components/PerformanceMonitor';
 
 // React Query configuration
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000,
-      cacheTime: 10 * 60 * 1000,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+      cacheTime: 10 * 60 * 1000, // 10 minutes
       retry: (failureCount, error) => {
         if (error?.status >= 400 && error?.status < 500) { return false; }
-        return false;
+        return failureCount < 2; // Retry up to 2 times for network errors
       },
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: false, // Disable refetch on window focus
+      refetchOnReconnect: true, // Refetch when reconnecting
+      refetchOnMount: false, // Disable refetch on mount if data is fresh
+      refetchInterval: false, // Disable automatic refetching
+      refetchIntervalInBackground: false, // Disable background refetching
       networkMode: 'online',
-      refetchOnReconnect: true,
-      refetchOnMount: true,
     },
     mutations: {
       retry: false,
@@ -505,6 +508,7 @@ function App() {
         </ToastProvider>
       </AuthProvider>
       <ReactQueryDevtools initialIsOpen={false} />
+      <PerformanceMonitor enabled={process.env.NODE_ENV === 'development'} />
     </QueryClientProvider>
   );
 }

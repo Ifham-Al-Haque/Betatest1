@@ -91,8 +91,12 @@ const EnhancedChat = () => {
       if (user) {
         updateUserStatus(false);
       }
+      // Cleanup typing timeout
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
     };
-  }, [user?.id]);
+  }, [user?.id, loadConversations, updateUserStatus]);
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -145,14 +149,15 @@ const EnhancedChat = () => {
   const handleTyping = (e) => {
     setNewMessage(e.target.value);
     
-    // Set typing indicator
+    // Set typing indicator with debouncing
     if (selectedConversation) {
-      chatService.setTypingIndicator(selectedConversation.id, true);
-      
       // Clear previous timeout
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
+      
+      // Set typing indicator immediately
+      chatService.setTypingIndicator(selectedConversation.id, true);
       
       // Set timeout to clear typing indicator
       typingTimeoutRef.current = setTimeout(() => {
