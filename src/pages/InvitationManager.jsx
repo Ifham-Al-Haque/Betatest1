@@ -19,7 +19,7 @@ const InvitationManager = () => {
       email: 'john.doe@example.com',
       role: 'driver_management',
       status: 'pending',
-      invitedBy: 'admin@udrive.com',
+      invitedBy: 'admin@company.com',
       invitedAt: '2024-01-15',
       expiresAt: '2024-01-22'
     },
@@ -28,7 +28,7 @@ const InvitationManager = () => {
       email: 'jane.smith@example.com',
       role: 'hr_manager',
       status: 'accepted',
-      invitedBy: 'admin@udrive.com',
+      invitedBy: 'admin@company.com',
       invitedAt: '2024-01-14',
       acceptedAt: '2024-01-16'
     },
@@ -37,7 +37,7 @@ const InvitationManager = () => {
       email: 'mike.johnson@example.com',
       role: 'employee',
       status: 'expired',
-      invitedBy: 'hr@udrive.com',
+      invitedBy: 'hr@company.com',
       invitedAt: '2024-01-10',
       expiresAt: '2024-01-17'
     },
@@ -46,7 +46,7 @@ const InvitationManager = () => {
       email: 'sarah.wilson@example.com',
       role: 'cs_manager',
       status: 'pending',
-      invitedBy: 'admin@udrive.com',
+      invitedBy: 'admin@company.com',
       invitedAt: '2024-01-18',
       expiresAt: '2024-01-25'
     }

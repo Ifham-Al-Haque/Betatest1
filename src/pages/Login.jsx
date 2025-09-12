@@ -452,16 +452,6 @@ export default function Login() {
                       />
                     </div>
                   </div>
-                  {isAdminEmail && (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="flex items-center gap-2 mt-3 text-sm text-blue-600 bg-blue-50 px-3 py-2 rounded-lg"
-                    >
-                      <Shield className="w-4 h-4" />
-                      <span className="font-medium">Administrator Account</span>
-                    </motion.div>
-                  )}
                 </motion.div>
 
                 {/* Password Field */}
@@ -552,7 +542,7 @@ export default function Login() {
                 <div className="space-y-3 text-sm text-gray-600">
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 bg-gradient-to-r from-red-500 to-pink-500 rounded-full"></div>
-                    <span><strong className="text-gray-700">Admin:</strong> Full system access ({adminEmail})</span>
+                    <span><strong className="text-gray-700">Admin:</strong> Full system access</span>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full"></div>

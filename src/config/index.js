@@ -10,8 +10,8 @@ const config = {
   app: {
     name: process.env.REACT_APP_APP_NAME || 'Uhub',
     version: process.env.REACT_APP_APP_VERSION || '1.0.0',
-    adminEmail: process.env.REACT_APP_ADMIN_EMAIL || 'ifham@udrive.ae',
-    supportEmail: process.env.REACT_APP_SUPPORT_EMAIL || 'support@udrive.ae',
+    adminEmail: process.env.REACT_APP_ADMIN_EMAIL || 'admin@company.com',
+    supportEmail: process.env.REACT_APP_SUPPORT_EMAIL || 'support@company.com',
   },
 
   // Feature Flags
@@ -196,6 +196,8 @@ if (config.isDevelopment) {
   console.log('API Key Length:', config.supabase.anonKey ? config.supabase.anonKey.length : 'Not set');
 } else {
   console.log('🔧 Production Mode: Configuration loaded successfully');
+  // Hide sensitive information in production
+  console.log('Admin Email: [Hidden for security]');
 }
 
 export default config; 

@@ -135,7 +135,7 @@ export const AuthProvider = ({ children }) => {
 
       
       // If no user record found, check if it's the admin user
-      if (authUser.email === 'ifham@udrive.ae') {
+      if (authUser.email === config.app.adminEmail) {
         console.log("👑 Admin user detected, creating admin profile...");
         
         // First check if employee already exists
@@ -355,11 +355,11 @@ export const AuthProvider = ({ children }) => {
           id: `fallback_${Date.now()}`,
           auth_user_id: userId,
           email: authUser.email,
-          role: authUser.email === 'ifham@udrive.ae' ? 'admin' : 'employee',
+          role: authUser.email === config.app.adminEmail ? 'admin' : 'employee',
           status: 'active',
-          full_name: authUser.email === 'ifham@udrive.ae' ? 'Ifham' : authUser.email.split('@')[0],
-          department: authUser.email === 'ifham@udrive.ae' ? 'IT' : 'Unassigned',
-          position: authUser.email === 'ifham@udrive.ae' ? 'System Administrator' : 'Employee'
+          full_name: authUser.email === config.app.adminEmail ? 'Admin User' : authUser.email.split('@')[0],
+          department: authUser.email === config.app.adminEmail ? 'IT' : 'Unassigned',
+          position: authUser.email === config.app.adminEmail ? 'System Administrator' : 'Employee'
         };
         
         console.log("🎯 Fallback profile created:", fallbackProfile);
@@ -646,11 +646,11 @@ export const AuthProvider = ({ children }) => {
         id: `simple_${Date.now()}`,
         auth_user_id: user?.id,
         email: email,
-        role: email === 'ifham@udrive.ae' ? 'admin' : 'employee',
+        role: email === config.app.adminEmail ? 'admin' : 'employee',
         status: 'active',
-        full_name: email === 'ifham@udrive.ae' ? 'Ifham' : email.split('@')[0],
-        department: email === 'ifham@udrive.ae' ? 'IT' : 'Unassigned',
-        position: email === 'ifham@udrive.ae' ? 'System Administrator' : 'Employee'
+        full_name: email === config.app.adminEmail ? 'Admin User' : email.split('@')[0],
+        department: email === config.app.adminEmail ? 'IT' : 'Unassigned',
+        position: email === config.app.adminEmail ? 'System Administrator' : 'Employee'
       };
       
       setUserProfile(simpleProfile);
